@@ -1,4 +1,4 @@
-# SAE 15 - Mini-projet : fonctions utilisées par le notebook analyse.ipynb
+# SAE 15 - Mini-projet : fonctions de lecture et de calcul, utilisées par page_web.py
 
 import csv
 import gzip

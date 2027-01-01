@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parkings et vélos de Montpellier en 2026</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+:root {
+  color-scheme: light;
+  --goudron: #22262d; --goudron2: #2e333c; --jaune: #ffd02e; --encre: #1b1f26; --gris: #5d6470;
+  --trait: #e3e6ea; --axe: #b9bfc8; --fond: #ffffff; --zone: #f2f4f7;
+  --c1: #257de0; --c2: #f47230; --c3: #00b894;
+  --titre: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body { margin: 0; background: var(--fond); color: var(--encre); font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
+.cadre { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+h1, h2, h3, .chiffre { font-family: var(--titre); text-wrap: balance; }
+h1 { font-size: clamp(34px, 5.6vw, 62px); line-height: 1.04; margin: 0 0 18px; font-weight: 700; }
+h2 { font-size: clamp(28px, 3.8vw, 42px); line-height: 1.1; margin: 0 0 14px; }
+h3 { font-size: 24px; line-height: 1.2; margin: 0 0 8px; }
+p { max-width: 68ch; margin: 0 0 14px; }
+a { color: #1b64be; }
+:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
+
+/* entête : un parking vu du dessus */
+.entete { background: var(--goudron); color: #fff; padding: 56px 0 60px; }
+.entete p { color: #d5d9e0; font-size: 19px; }
+.entete .auteurs { font-size: 15px; color: #a9b0bb; margin-top: 22px; }
+.parcs { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 56px; margin-top: 40px; }
+.parcs svg { width: 100%; height: auto; display: block; }
+.parcs .chiffre { font-size: 23px; line-height: 1.25; margin: 14px 0 0; color: #fff; }
+.chiffre b { color: var(--jaune); font-size: 46px; line-height: 1; margin-right: 6px; }
+.vehicule { transition: opacity .35s; }
+
+nav { position: sticky; top: 0; z-index: 1100; background: var(--jaune); }
+nav .cadre { display: flex; gap: 4px 26px; overflow-x: auto; white-space: nowrap; }
+nav a { color: #1b1f26; text-decoration: none; font-weight: 600; font-size: 15px; padding: 12px 0; border-bottom: 3px solid transparent; }
+nav a:hover { border-color: #1b1f26; }
+
+section { padding: 76px 0; }
+section.grise { background: var(--zone); }
+.reponses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; margin-top: 28px; }
+.reponses .question { color: var(--gris); font-size: 15px; margin: 0 0 6px; }
+.reponses .verdict { font-family: var(--titre); font-size: 28px; line-height: 1.15; font-weight: 700; margin: 0 0 10px; padding-left: 14px; border-left: 6px solid var(--jaune); }
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 44px 56px; align-items: start; margin-top: 48px; }
+.duo > * { min-width: 0; }
+.bloc { margin-top: 64px; }
+figure { margin: 18px 0 0; }
+figcaption, .note { color: var(--gris); font-size: 14.5px; margin-top: 8px; }
+.titre { font-weight: 600; margin: 0 0 8px; }
+.legende { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 15px; margin: 0 0 6px; }
+.legende i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 7px; }
+svg text { fill: var(--gris); font-size: 13px; }
+svg text.nom { fill: var(--encre); }
+.graphe svg { display: block; overflow: visible; }
+.defile { overflow-x: auto; }
+
+/* carte */
+.carte { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); background: #fff; border: 1px solid var(--trait); margin-top: 28px; }
+#plan { height: 560px; background: #e6e9ed; z-index: 0; }
+.leaflet-tile-pane { filter: grayscale(1) brightness(1.06) contrast(.85); }
+.panneau { padding: 22px 24px; }
+.commandes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; padding: 14px 24px; background: var(--goudron); color: #fff; }
+.commandes button, select { font: inherit; font-size: 16px; border-radius: 4px; padding: 7px 12px; cursor: pointer; }
+.commandes button { background: var(--jaune); color: #1b1f26; border: 0; font-weight: 600; min-width: 104px; }
+select { background: #fff; color: var(--encre); border: 1px solid var(--axe); max-width: 100%; }
+.commandes label { display: flex; align-items: center; gap: 8px; }
+.commandes .heure { flex: 1 1 240px; }
+.commandes input[type=range] { flex: 1; accent-color: var(--jaune); min-width: 120px; }
+#heure-texte { font-family: var(--titre); font-size: 26px; min-width: 62px; font-variant-numeric: tabular-nums; }
+.echelle { display: inline-block; width: 120px; height: 11px; margin: 0 6px; vertical-align: middle; background: linear-gradient(90deg, #cce3fd, #0e3d7e); }
+.faits { display: flex; gap: 26px; margin: 14px 0 6px; }
+.faits div { font-size: 14px; color: var(--gris); line-height: 1.3; }
+.faits b { display: block; font: 700 28px/1.1 var(--titre); color: var(--encre); }
+
+table { border-collapse: collapse; width: 100%; font-size: 15.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--trait); }
+th { color: var(--gris); font-weight: 600; font-size: 14px; }
+.n { text-align: right; }
+.n + td:not(.n), .n + th:not(.n) { padding-left: 32px; }
+tr.loin td:nth-child(4) { color: #b3261e; font-weight: 600; }
+details { margin-top: 14px; }
+summary { cursor: pointer; color: #1b64be; font-size: 15px; }
+
+.conseils { background: var(--goudron); color: #fff; }
+.conseils p, .conseils li { color: #d5d9e0; }
+.conseils h3 { color: var(--jaune); }
+.conseils .trois { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; margin: 30px 0 52px; }
+.conseils ul { max-width: 75ch; padding-left: 1.2em; }
+.conseils h3.sobre { color: #fff; }
+#bulle { position: fixed; pointer-events: none; background: #1b1f26; color: #fff; font-size: 14px; line-height: 1.4; padding: 7px 11px; border-radius: 4px; max-width: 260px; white-space: pre-line; opacity: 0; z-index: 2000; }
+footer { padding: 26px 0 40px; color: var(--gris); font-size: 14.5px; }
+
+@media (max-width: 860px) {
+  .parcs, .reponses, .duo, .carte, .conseils .trois { grid-template-columns: minmax(0, 1fr); }
+  section { padding: 54px 0; }
+  #plan { height: 400px; }
+  .entete { padding: 38px 0 44px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .vehicule { transition: none; } }
+</style>
+</head>
+<body>
+<header class="entete">
+  <div class="cadre">
+    <h1>Montpellier a-t-elle assez de parkings ?</h1>
+    <p>Une année de mesures, heure par heure, dans 20 parkings et 52 stations de vélos. Étude réalisée pour la mairie.</p>
+    <div class="parcs">
+      <div><svg id="parc-voitures" viewBox="0 0 500 232" role="img" aria-label="44 places occupées sur 100"></svg>
+        <p class="chiffre"><b>44</b> places de voiture sur 100 sont occupées en moyenne</p></div>
+      <div><svg id="parc-velos" viewBox="0 0 500 232" role="img" aria-label="35 bornes avec un vélo sur 100"></svg>
+        <p class="chiffre"><b>35</b> bornes sur 100 ont un vélo en moyenne</p></div>
+    </div>
+    <p class="auteurs">Mini-projet SAE 15 « Traiter des données », BUT R&amp;T, IUT de Béziers. El Mehdi TOUGHZIFINE (groupe B1), binôme : à compléter</p>
+  </div>
+</header>
+<nav aria-label="Sections"><div class="cadre">
+  <a href="#reponses">Réponses</a><a href="#carte">Carte</a><a href="#voitures">Voitures</a><a href="#velos">Vélos</a><a href="#relais">Relais voiture / vélo</a><a href="#conseils">Conseils</a><a href="#methode">Méthode</a>
+</div></nav>
+<main>
+<section id="reponses"><div class="cadre">
+  <h2>Trois questions, trois réponses</h2>
+  <div class="reponses">
+    <div><p class="question">Les parkings sont-ils assez grands ?</p><p class="verdict">Oui, mais mal répartis</p>
+      <p>Ils sont rarement saturés. Triangle et Pitot dépassent pourtant 70 % en moyenne, quand Garcia Lorca est à 9,5 %.</p></div>
+    <div><p class="question">Trouve-t-on un vélo en station ?</p><p class="verdict">De moins en moins</p>
+      <p>Le taux d'occupation des stations passe de 43 % en janvier à 14 % en décembre.</p></div>
+    <div><p class="question">Laisse-t-on sa voiture pour un vélo ?</p><p class="verdict">Cela ne se voit pas</p>
+      <p>Quand un parking se remplit plus que d'habitude, la station voisine ne se vide pas plus que d'habitude.</p></div>
+  </div>
+</div></section>
+
+<section id="carte" class="grise"><div class="cadre">
+  <h2>Une journée à Montpellier</h2>
+  <p>Lancez la lecture pour voir les parkings se remplir puis se vider. Cliquez sur un parking pour afficher son profil.</p>
+  <div class="carte">
+    <div class="commandes">
+      <button id="lecture" type="button">Lecture</button>
+      <label class="heure"><span id="heure-texte">14 h</span><input id="heure" type="range" min="0" max="23" value="14" aria-label="Heure de la journée"></label>
+      <label>Jour <select id="jour"><option>semaine</option><option>samedi</option><option>dimanche</option></select></label>
+      <label>Afficher <select id="couche"><option value="parkings">les parkings</option><option value="stations">les vélos</option></select></label>
+    </div>
+    <div id="plan"></div>
+    <div class="panneau">
+      <label for="choix" class="note">Parking</label><br><select id="choix"></select>
+      <div class="faits" id="faits"></div>
+      <figure><div class="graphe" id="g-detail"></div></figure>
+      <p class="note">vide <span class="echelle"></span> plein. La taille du cercle dépend du nombre de places.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="voitures"><div class="cadre">
+  <h2>Les parkings voitures</h2>
+  <div class="duo">
+    <div><h3>Un remplissage très inégal</h3>
+      <p>Le taux moyen va de 9,5 % à Garcia Lorca à 75,5 % à Triangle. Les trois parkings les plus remplis sont en centre-ville.</p>
+      <figure><p class="titre">Taux d'occupation moyen en 2026</p><div class="graphe" id="g-moyenne"></div></figure></div>
+    <div><h3>Une saturation rare</h3>
+      <p>On compte les heures où un parking est occupé à 95 % ou plus. À Pitot, c'est 98 heures, soit moins de 2 % du temps. Cela arrive surtout le samedi en centre-ville, et plus souvent en décembre.</p>
+      <figure><p class="titre">Nombre d'heures saturées en 2026</p><div class="graphe" id="g-sature"></div>
+      <figcaption>Triangle et Pitot n'ont pas de mesures avant avril : leur total sur l'année est sûrement plus élevé. Les parkings jamais saturés ne sont pas affichés.</figcaption></figure></div>
+  </div>
+  <div class="bloc"><h3>Le rythme du travail</h3>
+    <p>En semaine, les parkings se remplissent entre 7 h et 10 h et se vident après 16 h. Le samedi, ils se remplissent plus tard. Le dimanche, l'occupation ne bouge presque pas.</p>
+    <figure><p class="titre">Occupation au cours de la journée</p><div class="graphe" id="g-heures"></div></figure></div>
+  <div class="duo">
+    <div><h3>Le mardi et le jeudi en tête</h3><figure><p class="titre">Par jour, de 8 h à 20 h</p><div class="graphe" id="g-jours"></div></figure></div>
+    <div><h3>Peu d'écart entre les mois</h3><figure><p class="titre">Par mois, de 8 h à 20 h</p><div class="graphe" id="g-mois"></div></figure></div>
+  </div>
+  <p class="note">Ces trois graphiques utilisent les 17 parkings mesurés les 12 mois.</p>
+  <div class="bloc"><h3>Deux types de parkings</h3>
+    <p>Ceux du <strong>centre-ville</strong> sont occupés jour et nuit, souvent avec un deuxième pic vers 20 h. Les <strong>parcs relais</strong> sont surtout utilisés aux heures de travail. Europa est classé en centre-ville, mais se comporte comme un parc relais.</p>
+    <figure><p class="titre">Occupation moyenne en semaine, heure par heure</p><div class="graphe defile" id="g-carte"></div>
+    <figcaption>vide <span class="echelle"></span> plein</figcaption></figure></div>
+</div></section>
+
+<section id="velos" class="grise"><div class="cadre">
+  <h2>Les vélos en libre-service</h2>
+  <p>Le taux d'occupation d'une station est la part des bornes qui ont un vélo.</p>
+  <div class="duo">
+    <div><h3>Une forte baisse depuis août</h3>
+      <p>De plus, 27 stations sur 52 s'arrêtent entre novembre et le 8 décembre. Les données n'expliquent pas pourquoi : c'est une question à poser à l'exploitant.</p>
+      <figure><p class="titre">Taux d'occupation des stations par mois</p><div class="graphe" id="g-velo-mois"></div></figure></div>
+    <div><h3>Une journée presque plate</h3>
+      <p>Le taux baisse un peu l'après-midi, surtout le week-end, quand les vélos roulent.</p>
+      <figure><p class="titre">Taux d'occupation des stations par heure</p><div class="graphe" id="g-velo-heures"></div></figure></div>
+  </div>
+</div></section>
+
+<section id="relais"><div class="cadre">
+  <h2>Le relais voiture / vélo fonctionne-t-il ?</h2>
+  <p>Si les conducteurs se garaient pour prendre un vélo, la station voisine se viderait quand le parking se remplit. La corrélation serait alors nettement négative.</p>
+  <p>On compare les <strong>écarts à l'habitude</strong> : le parking est-il plus rempli que d'habitude à cette heure-là, et la station plus vide que d'habitude ? Cela évite de confondre un vrai lien avec le simple rythme de la journée.</p>
+  <figure><p class="titre">Lien entre un parking et une station, selon leur distance</p><div class="graphe" id="g-relais"></div>
+  <figcaption>Un point = un parking et une station. 0 = aucun lien, -1 = l'un se vide quand l'autre se remplit. Distances à vol d'oiseau.</figcaption></figure>
+  <p style="margin-top:20px">Tous les points sont proches de zéro, même à moins de 300 m. Aucune station, proche ou éloignée, ne ressort donc comme un vrai relais.</p>
+  <div class="bloc"><h3>Des parcs relais mal équipés en vélos</h3>
+    <p>Quatre parcs relais sur huit n'ont aucune station à moins de 500 m (en rouge). Le relais y passe sans doute par le tramway, mais il faudrait les données de fréquentation du tram pour le vérifier.</p>
+    <div class="defile"><table id="t-relais"><thead><tr><th>Parc relais</th><th class="n">Places</th><th>Station la plus proche</th><th class="n">Distance</th><th class="n">Bornes</th></tr></thead><tbody></tbody></table></div></div>
+</div></section>
+
+<section id="conseils" class="conseils"><div class="cadre">
+  <h2>Nos conseils à la mairie</h2>
+  <div class="trois">
+    <div><h3>Orienter plutôt que construire</h3><p>Le samedi et en décembre, envoyer les conducteurs de Triangle et Pitot vers Foch Préfecture ou Europa, remplis à 25 % environ.</p></div>
+    <div><h3>Remettre des vélos en station</h3><p>Et demander à l'exploitant la raison de la baisse depuis août.</p></div>
+    <div><h3>Équiper les parcs relais</h3><p>Installer des stations près de ceux qui n'en ont pas, avant de compter sur le relais voiture / vélo.</p></div>
+  </div>
+  <h3 class="sobre">Les limites de cette étude</h3>
+  <ul>
+    <li>On connaît le nombre de vélos en station, pas les trajets. Un petit relais peut exister sans se voir.</li>
+    <li>À Triangle et Pitot, le taux ne descend presque jamais sous 58 %, même la nuit. Des places sont peut-être réservées à des abonnés.</li>
+    <li>Il manque des heures, surtout en septembre, et une seule année ne suffit pas pour confirmer l'effet des mois.</li>
+  </ul>
+</div></section>
+
+<section id="methode"><div class="cadre">
+  <h2>Méthode</h2>
+  <p>Les mesures viennent de l'<a href="https://portail-api.montpellier.fr/">API open data de Montpellier</a>, qui conserve l'historique. Nous avons récupéré, pour chaque heure du 1er janvier au 30 décembre 2026, la moyenne, le minimum et le maximum.</p>
+  <ul>
+    <li>20 parkings sur 39 ont des mesures en 2026.</li>
+    <li>8 mesures impossibles ont été retirées à Vicarello : jusqu'à 979 places libres pour 64 places.</li>
+    <li>Avant le 9 avril, l'API ne donne pas les bornes libres : nous utilisons la capacité habituelle de la station.</li>
+  </ul>
+  <p>Les programmes de calcul et les données sont sur <a href="https://github.com/elmehdiuotz/sae15-parkings-montpellier">GitHub</a>.</p>
+  <details><summary>Voir les chiffres de chaque parking</summary><div class="defile"><table id="t-parkings"><thead><tr><th>Parking</th><th>Type</th><th class="n">Places</th><th class="n">Occupation</th><th class="n">Heures saturées</th><th class="n">Mois mesurés</th></tr></thead><tbody></tbody></table></div></details>
+</div></section>
+</main>
+<footer><div class="cadre">Données : Montpellier Méditerranée Métropole, open data. Fond de carte : Plan IGN.</div></footer>
+<div id="bulle" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+const D = /*DONNEES*/null;
+const JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+const MOIS = ["janv.", "févr.", "mars", "avril", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const COULEURS = ["var(--c1)", "var(--c2)", "var(--c3)"];
+const $ = id => document.getElementById(id);
+const fr = x => String(x).replace(".", ",");
+const reduit = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- outils de dessin (SVG) ----------
+function el(nom, attributs, parent, texte) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", nom);
+  for (const a in attributs) e.setAttribute(a, attributs[a]);
+  if (texte !== undefined) e.textContent = texte;
+  if (parent) parent.append(e);
+  return e;
+}
+const largeur = id => Math.max(280, $(id).clientWidth);
+function dessin(id, l, h, description) {
+  $(id).replaceChildren();
+  return el("svg", { width: l, height: h, role: "img", "aria-label": description }, $(id));
+}
+// couleur d'un taux : bleu clair (vide) à bleu foncé (plein)
+const couleur = v => `rgb(${[[204, 14], [227, 61], [253, 126]].map(([a, b]) => Math.round(a + (b - a) * v / 100))})`;
+
+const bulle = $("bulle");
+function montrer(ev, texte) {
+  bulle.textContent = texte; bulle.style.opacity = 1;
+  const r = bulle.getBoundingClientRect();
+  bulle.style.left = Math.max(8, Math.min(ev.clientX + 14, innerWidth - r.width - 8)) + "px";
+  bulle.style.top = Math.max(8, ev.clientY - r.height - 12) + "px";
+}
+function survol(e, texte) {
+  e.addEventListener("pointermove", ev => montrer(ev, texte));
+  e.addEventListener("pointerdown", ev => montrer(ev, texte));
+  e.addEventListener("pointerleave", () => bulle.style.opacity = 0);
+}
+
+// ---------- les deux parkings de l'entête : 100 places, n occupées ----------
+function parc(id, n, vehicule) {
+  const s = $(id), lx = 25, ly = 40;
+  // ordre de remplissage mélangé, mais toujours le même
+  const ordre = [...Array(100).keys()].sort((a, b) => (a * 37 + 11) % 101 - (b * 37 + 11) % 101);
+  for (let r = 0; r < 5; r++) {
+    const y = r * 48;
+    for (let c = 0; c <= 20; c++) el("line", { x1: c * lx, x2: c * lx, y1: y, y2: y + ly, stroke: "#7d8591", "stroke-width": 1.5 }, s);
+  }
+  ordre.slice(0, n).forEach((k, i) => {
+    const g = el("g", { transform: `translate(${(k % 20) * lx},${Math.floor(k / 20) * 48})`, class: "vehicule", opacity: reduit ? 1 : 0 }, s);
+    vehicule(g);
+    if (!reduit) setTimeout(() => g.setAttribute("opacity", 1), 200 + i * 28);
+  });
+}
+parc("parc-voitures", Math.round(D.ensemble), g => {
+  el("rect", { x: 5, y: 4, width: 15, height: 32, rx: 5, fill: "#ffd02e" }, g);
+  el("rect", { x: 7, y: 11, width: 11, height: 6, rx: 1.5, fill: "#22262d" }, g);
+  el("rect", { x: 7, y: 27, width: 11, height: 4, rx: 1.5, fill: "#22262d" }, g);
+});
+parc("parc-velos", Math.round(D.velo_moyenne), g => {
+  // vélo vu de côté : deux roues, le cadre, le guidon et la selle
+  const trait = { fill: "none", stroke: "#ffd02e", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round" };
+  el("circle", { cx: 6.6, cy: 24, r: 4.4, ...trait }, g);
+  el("circle", { cx: 18.4, cy: 24, r: 4.4, ...trait }, g);
+  el("path", { d: "M6.6 24L9.6 17.5H16.2L12 24H6.6M12 24L9 15.5M7.4 15.5H10.6M18.4 24L15.6 14H18", ...trait }, g);
+});
+
+// ---------- graphiques ----------
+function barresH(id, lignes, max, unite, description) {
+  const L = largeur(id), g = L < 420 ? 150 : 172, pas = 26, s = dessin(id, L, lignes.length * pas + 4, description);
+  lignes.forEach((l, i) => {
+    const y = i * pas, w = Math.max(2, (L - g - 58) * l.v / max);
+    el("text", { x: g - 10, y: y + 18, "text-anchor": "end", class: "nom" }, s, l.nom);
+    el("rect", { x: g, y: y + 5, width: w, height: 16, rx: 3, fill: "var(--c1)" }, s);
+    el("text", { x: g + w + 7, y: y + 18 }, s, fr(l.v) + unite);
+    survol(el("rect", { x: 0, y, width: L, height: pas, fill: "transparent" }, s), l.info);
+  });
+}
+function barresV(id, noms, valeurs, max, description) {
+  const L = largeur(id), h = 240, b = 26, hh = h - b - 20, s = dessin(id, L, h, description), pas = L / noms.length, w = Math.min(46, pas * .7);
+  el("line", { x1: 0, x2: L, y1: h - b, y2: h - b, stroke: "var(--axe)" }, s);
+  valeurs.forEach((v, i) => {
+    const x = pas * i + pas / 2, t = hh * v / max, petit = pas < 40 ? "font-size:11px" : "";
+    el("rect", { x: x - w / 2, y: h - b - t, width: w, height: t, rx: 3, fill: "var(--c1)" }, s);
+    el("text", { x, y: h - b - t - 6, "text-anchor": "middle", style: petit }, s, Math.round(v) + (pas < 34 ? "" : " %"));
+    el("text", { x, y: h - 8, "text-anchor": "middle", style: petit }, s, noms[i]);
+    survol(el("rect", { x: pas * i, y: 0, width: pas, height: h, fill: "transparent" }, s), `${noms[i]} : ${fr(v)} %`);
+  });
+}
+function courbes(id, series, description, h = 290) {
+  const L = largeur(id), g = 44, b = 26, s = dessin(id, L, h, description);
+  const X = i => g + (L - g - 8) * i / 23, Y = v => 8 + (h - b - 8) * (1 - v / 100);
+  for (let v = 0; v <= 100; v += 25) {
+    el("line", { x1: g, x2: L - 8, y1: Y(v), y2: Y(v), stroke: v ? "var(--trait)" : "var(--axe)" }, s);
+    el("text", { x: g - 7, y: Y(v) + 4, "text-anchor": "end" }, s, v + " %");
+  }
+  for (let i = 0; i < 24; i += 4) el("text", { x: X(i), y: h - 6, "text-anchor": "middle" }, s, i + " h");
+  const noms = Object.keys(series);
+  noms.forEach((n, k) => el("path", { d: "M" + series[n].map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join("L"), fill: "none", stroke: COULEURS[k], "stroke-width": 2.5, "stroke-linejoin": "round" }, s));
+  const trait = el("line", { y1: 8, y2: h - b, stroke: "var(--gris)", opacity: 0 }, s);
+  const zone = el("rect", { x: g, y: 0, width: L - g, height: h, fill: "transparent" }, s);
+  const bouger = ev => {
+    const i = Math.max(0, Math.min(23, Math.round((ev.clientX - s.getBoundingClientRect().left - g) / (L - g - 8) * 23)));
+    trait.setAttribute("x1", X(i)); trait.setAttribute("x2", X(i)); trait.setAttribute("opacity", 1);
+    montrer(ev, `${i} h\n` + noms.map(n => `${n} : ${fr(series[n][i])} %`).join("\n"));
+  };
+  zone.addEventListener("pointermove", bouger); zone.addEventListener("pointerdown", bouger);
+  zone.addEventListener("pointerleave", () => { bulle.style.opacity = 0; trait.setAttribute("opacity", 0); });
+  const lg = document.createElement("div"); lg.className = "legende";
+  noms.forEach((n, k) => { const e = document.createElement("span"); e.innerHTML = `<i style="background:${COULEURS[k]}"></i>${n}`; lg.append(e); });
+  $(id).prepend(lg);
+}
+function carteDeChaleur() {
+  const groupes = [["Centre-ville", "Centre-ville"], ["Parc relais", "Parcs relais"], ["", "Autres"]];
+  const L = Math.max(640, largeur("g-carte")), g = 178, w = (L - g) / 24, hc = 23;
+  const moy = (p, a, b) => p.profils.semaine.slice(a, b).reduce((x, y) => x + y) / (b - a), ecart = p => moy(p, 8, 20) - moy(p, 0, 6);
+  const s = dessin("g-carte", L, D.parkings.length * hc + groupes.length * 30 + 24, "Occupation de chaque parking selon l'heure, en semaine");
+  let y = 0;
+  for (const [type, titre] of groupes) {
+    el("text", { x: 0, y: y + 20, style: "font-weight:600;font-size:14px", class: "nom" }, s, titre); y += 30;
+    const liste = D.parkings.filter(p => type ? p.type === type : !["Centre-ville", "Parc relais"].includes(p.type));
+    for (const p of liste.sort((a, b) => ecart(a) - ecart(b))) {
+      el("text", { x: g - 10, y: y + 16, "text-anchor": "end", class: "nom" }, s, p.nom);
+      p.profils.semaine.forEach((v, h) => survol(el("rect", { x: g + h * w, y, width: w - 1.5, height: hc - 1.5, fill: couleur(v) }, s), `${p.nom}, ${h} h\n${fr(v)} %`));
+      y += hc;
+    }
+  }
+  for (let h = 0; h < 24; h += 4) el("text", { x: g + h * w + w / 2, y: y + 17, "text-anchor": "middle" }, s, h + " h");
+}
+function nuage() {
+  const L = largeur("g-relais"), g = 42, h = 340, b = 44, max = 15000, s = dessin("g-relais", L, h, "Corrélation entre parkings et stations selon la distance");
+  const X = d => g + (L - g - 22) * d / max, Y = r => 8 + (h - b - 8) * (1 - r) / 2;
+  for (const r of [-1, -.5, 0, .5, 1]) {
+    el("line", { x1: g, x2: L - 22, y1: Y(r), y2: Y(r), stroke: r ? "var(--trait)" : "var(--gris)" }, s);
+    el("text", { x: g - 7, y: Y(r) + 4, "text-anchor": "end" }, s, fr(r));
+  }
+  for (let d = 0; d <= 15; d += 5) el("text", { x: X(d * 1000), y: h - 24, "text-anchor": "middle" }, s, d + " km");
+  el("text", { x: (L + g) / 2, y: h - 4, "text-anchor": "middle" }, s, "distance entre le parking et la station");
+  const points = D.couples.map(c => ({ x: X(c[0]), y: Y(c[1]), c }));
+  points.forEach(p => el("circle", { cx: p.x, cy: p.y, r: 3.5, fill: "var(--c1)", "fill-opacity": .45 }, s));
+  const vise = el("circle", { r: 6, fill: "none", stroke: "var(--encre)", "stroke-width": 2, opacity: 0 }, s);
+  const zone = el("rect", { x: g, y: 0, width: L - g, height: h - b, fill: "transparent" }, s);
+  const bouger = ev => {
+    const r = s.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+    let m = null, dm = 900;
+    for (const p of points) { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < dm) { dm = d; m = p; } }
+    vise.setAttribute("opacity", m ? 1 : 0);
+    if (!m) { bulle.style.opacity = 0; return; }
+    vise.setAttribute("cx", m.x); vise.setAttribute("cy", m.y);
+    montrer(ev, `Parking ${m.c[2]}\nStation ${m.c[3]}\n${m.c[0]} m, corrélation ${fr(m.c[1])}`);
+  };
+  zone.addEventListener("pointermove", bouger); zone.addEventListener("pointerdown", bouger);
+  zone.addEventListener("pointerleave", () => { bulle.style.opacity = 0; vise.setAttribute("opacity", 0); });
+}
+
+// ---------- parking choisi ----------
+const choix = $("choix");
+D.parkings.map(p => p.nom).sort((a, b) => a.localeCompare(b, "fr")).forEach(n => choix.add(new Option(n)));
+choix.value = "Comédie";
+function detail() {
+  const p = D.parkings.find(x => x.nom === choix.value);
+  $("faits").innerHTML = `<div><b>${p.places}</b>places</div><div><b>${fr(p.moyenne)} %</b>en moyenne</div><div><b>${p.sature} h</b>saturées</div>`;
+  courbes("g-detail", p.profils, "Occupation du parking " + p.nom + " selon l'heure", 270);
+}
+
+// ---------- tout dessiner, et redessiner si la largeur change ----------
+function tout() {
+  barresH("g-moyenne", D.parkings.map(p => ({ nom: p.nom, v: p.moyenne, info: `${p.nom}\n${fr(p.moyenne)} % en moyenne\n${p.places} places, ${p.type.toLowerCase()}` })), 80, " %", "Taux d'occupation moyen de chaque parking");
+  const satures = D.parkings.filter(p => p.sature).sort((a, b) => b.sature - a.sature);
+  barresH("g-sature", satures.map(p => ({ nom: p.nom, v: p.sature, info: `${p.nom}\n${p.sature} heures à 95 % ou plus\nsurtout le ${p.jour_sature}` })), satures[0].sature, " h", "Nombre d'heures saturées de chaque parking");
+  courbes("g-heures", D.heures, "Occupation des parkings selon l'heure, en semaine, le samedi et le dimanche", 320);
+  barresV("g-jours", JOURS, D.jours, 60, "Occupation selon le jour de la semaine");
+  barresV("g-mois", MOIS, D.mois, 60, "Occupation selon le mois");
+  barresV("g-velo-mois", MOIS, D.velo_mois, 60, "Occupation des stations de vélos selon le mois");
+  courbes("g-velo-heures", D.velo_heures, "Occupation des stations de vélos selon l'heure", 230);
+  carteDeChaleur(); nuage(); detail();
+}
+tout();
+let largeurAvant = innerWidth, attente;
+addEventListener("resize", () => { if (innerWidth !== largeurAvant) { largeurAvant = innerWidth; clearTimeout(attente); attente = setTimeout(tout, 150); } });
+
+// ---------- carte animée ----------
+let cercles = [], carte = null;
+function colorer() {
+  const h = +$("heure").value, jour = $("jour").value;
+  $("heure-texte").textContent = h + " h";
+  for (const c of cercles) {
+    const v = c.lieu.profils[jour][h];
+    c.setStyle({ fillColor: couleur(v), weight: c.lieu.nom === choix.value && $("couche").value === "parkings" ? 4 : 1.5 });
+    c.setTooltipContent(`<b>${c.lieu.nom}</b><br>${fr(v)} % à ${h} h`);
+  }
+}
+function placer() {
+  cercles.forEach(c => c.remove());
+  const voitures = $("couche").value === "parkings";
+  cercles = D[$("couche").value].map(lieu => {
+    const c = L.circleMarker(lieu.position, { radius: voitures ? 5 + Math.sqrt(lieu.places) * .5 : 5 + Math.sqrt(lieu.places) * 1.1, color: "#22262d", fillOpacity: .92 }).addTo(carte).bindTooltip("");
+    c.lieu = lieu;
+    if (voitures) c.on("click", () => { choix.value = lieu.nom; detail(); colorer(); });
+    return c;
+  });
+  colorer();
+}
+if (window.L) {
+  carte = L.map("plan", { scrollWheelZoom: false }).setView([43.611, 3.877], 13);
+  L.tileLayer("https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}", { maxZoom: 18, attribution: "&copy; IGN" }).addTo(carte);
+  placer();
+} else {
+  $("plan").innerHTML = "<p style='padding:24px'>La carte a besoin d'internet. Choisissez un parking dans la liste pour voir son profil.</p>";
+  $("heure-texte").textContent = $("heure").value + " h";
+}
+let lecture = null;
+function arreter() { clearInterval(lecture); lecture = null; $("lecture").textContent = "Lecture"; }
+$("lecture").addEventListener("click", () => {
+  if (lecture) return arreter();
+  $("lecture").textContent = "Pause";
+  lecture = setInterval(() => { $("heure").value = (+$("heure").value + 1) % 24; colorer(); }, 700);
+});
+$("heure").addEventListener("input", () => { arreter(); colorer(); });
+$("jour").addEventListener("change", colorer);
+$("couche").addEventListener("change", () => carte && placer());
+choix.addEventListener("change", () => { detail(); colorer(); });
+
+// ---------- tableaux ----------
+function remplir(id, lignes, droite) {
+  for (const l of lignes) {
+    const tr = $(id).tBodies[0].insertRow();
+    l.forEach((v, i) => { const c = tr.insertCell(); c.textContent = v; if (droite.includes(i)) c.className = "n"; });
+  }
+}
+remplir("t-relais", D.relais.map(([nom, places, station, d, bornes]) => [nom, places, station, d < 1000 ? d + " m" : fr((d / 1000).toFixed(1)) + " km", bornes]), [1, 3, 4]);
+D.relais.forEach((r, i) => { if (r[3] > 500) $("t-relais").tBodies[0].rows[i].className = "loin"; });
+remplir("t-parkings", D.parkings.map(p => [p.nom, p.type, p.places, fr(p.moyenne) + " %", p.sature, p.mois]), [2, 3, 4, 5]);
+</script>
+</body>
+</html>
